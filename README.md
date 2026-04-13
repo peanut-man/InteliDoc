@@ -198,11 +198,17 @@ The script is idempotent and only inserts v1 when it does not exist.
 
 ## Screenshots
 
-Add screenshots before submission:
+### Upload Page
 
-- docs/screenshots/upload-page.png
-- docs/screenshots/dashboard.png
-- docs/screenshots/document-detail.png
+![Upload Page](docs/screenshots/upload-page.png)
+
+### Dashboard
+
+![Dashboard](docs/screenshots/dashboard.png)
+
+### Document Detail
+
+![Document Detail](docs/screenshots/document-detail.png)
 
 ## Linting
 
