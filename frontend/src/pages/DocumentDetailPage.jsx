@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useParams } from "react-router-dom";
 
+import ConfidenceBar from "../components/ConfidenceBar.jsx";
 import LineItemsTable from "../components/LineItemsTable.jsx";
 import StatusBadge from "../components/StatusBadge.jsx";
 import ValidationErrors from "../components/ValidationErrors.jsx";
@@ -58,6 +59,12 @@ function DocumentDetailPage() {
     setForm((current) => ({ ...current, [field]: value }));
   };
 
+  const isFieldDirty = (field) => {
+    const currentValue = form[field] ?? "";
+    const originalValue = document?.extracted_data?.[field] ?? "";
+    return String(currentValue) !== String(originalValue);
+  };
+
   const handleSave = async () => {
     if (!document) {
       return;
@@ -69,6 +76,30 @@ function DocumentDetailPage() {
       setDocument(response.data);
     } catch (requestError) {
       setError(requestError.response?.data?.message || requestError.message || "Failed to save corrections.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleInlineSave = async (field) => {
+    if (!document) {
+      return;
+    }
+
+    setSaving(true);
+    setError("");
+
+    try {
+      const payload = { extracted_data: { [field]: extractedData[field] } };
+      const response = await updateDocument(document._id, payload);
+      const updatedDoc = response.data;
+      setDocument(updatedDoc);
+      setForm((current) => ({
+        ...current,
+        [field]: updatedDoc?.extracted_data?.[field] ?? current[field]
+      }));
+    } catch (requestError) {
+      setError(requestError.response?.data?.message || requestError.message || `Failed to save ${field}.`);
     } finally {
       setSaving(false);
     }
@@ -108,20 +139,36 @@ function DocumentDetailPage() {
           </div>
           <div className="flex items-center gap-3">
             <StatusBadge status={document.status} />
-            <span className="rounded-full bg-mist px-3 py-1 text-xs font-semibold text-slate-700">Confidence: {document.confidence_score ?? 0}</span>
+            <span className="rounded-full bg-mist px-3 py-1 text-xs font-semibold text-slate-700">
+              Source: {document.extracted_data?.extraction_source || "-"}
+            </span>
           </div>
+        </div>
+
+        <div className="mt-4 rounded-xl border border-slate-200 bg-slate-50 p-4">
+          <ConfidenceBar score={document.confidence_score ?? 0} />
         </div>
 
         <div className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {editableFields.map((field) => (
-            <label key={field} className="text-sm font-semibold text-slate-600">
-              {field}
-              <input
-                value={form[field] ?? ""}
-                onChange={(event) => onFieldChange(field, event.target.value)}
-                className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2"
-              />
-            </label>
+            <div key={field} className="text-sm font-semibold text-slate-600">
+              <label>{field}</label>
+              <div className="mt-1 flex items-center gap-2">
+                <input
+                  value={form[field] ?? ""}
+                  onChange={(event) => onFieldChange(field, event.target.value)}
+                  className="w-full rounded-xl border border-slate-300 px-3 py-2"
+                />
+                <button
+                  type="button"
+                  onClick={() => handleInlineSave(field)}
+                  disabled={saving || !isFieldDirty(field)}
+                  className="rounded-lg bg-ink px-3 py-2 text-xs font-bold text-white disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  Save
+                </button>
+              </div>
+            </div>
           ))}
         </div>
 
@@ -162,7 +209,10 @@ function DocumentDetailPage() {
 
       <article className="rounded-2xl border border-white/80 bg-white p-6 shadow-panel">
         <h3 className="mb-3 font-display text-xl text-ink">Validation Errors</h3>
-        <ValidationErrors errors={document.validation?.errors || []} />
+        <ValidationErrors
+          errors={document.validation?.errors || []}
+          warnings={document.validation?.warnings || []}
+        />
       </article>
     </section>
   );

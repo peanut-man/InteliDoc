@@ -1,5 +1,6 @@
 function LineItemsTable({ items, editable = false, onChange }) {
   const safeItems = Array.isArray(items) ? items : [];
+  const grandTotal = safeItems.reduce((sum, item) => sum + (Number(item.line_total) || 0), 0);
 
   const updateItem = (index, field, value) => {
     if (!onChange) {
@@ -39,11 +40,11 @@ function LineItemsTable({ items, editable = false, onChange }) {
             </tr>
           ) : (
             safeItems.map((item, index) => (
-              <tr key={index} className="border-t border-slate-100">
+              <tr key={index} className="border-t border-slate-100 even:bg-slate-50/50">
                 <td className="px-4 py-3">
                   {editable ? (
                     <input
-                      className="w-full rounded-lg border border-slate-300 px-3 py-2"
+                      className="w-full rounded-lg border border-slate-300 px-3 py-2 focus:border-ink focus:outline-none"
                       value={item.description || ""}
                       onChange={(event) => updateItem(index, "description", event.target.value)}
                     />
@@ -55,7 +56,7 @@ function LineItemsTable({ items, editable = false, onChange }) {
                   {editable ? (
                     <input
                       type="number"
-                      className="w-28 rounded-lg border border-slate-300 px-3 py-2"
+                      className="w-28 rounded-lg border border-slate-300 px-3 py-2 focus:border-ink focus:outline-none"
                       value={item.quantity ?? 0}
                       onChange={(event) => updateItem(index, "quantity", event.target.value)}
                     />
@@ -68,7 +69,7 @@ function LineItemsTable({ items, editable = false, onChange }) {
                     <input
                       type="number"
                       step="0.01"
-                      className="w-28 rounded-lg border border-slate-300 px-3 py-2"
+                      className="w-28 rounded-lg border border-slate-300 px-3 py-2 focus:border-ink focus:outline-none"
                       value={item.unit_price ?? 0}
                       onChange={(event) => updateItem(index, "unit_price", event.target.value)}
                     />
@@ -81,7 +82,7 @@ function LineItemsTable({ items, editable = false, onChange }) {
                     <input
                       type="number"
                       step="0.01"
-                      className="w-28 rounded-lg border border-slate-300 px-3 py-2"
+                      className="w-28 rounded-lg border border-slate-300 px-3 py-2 focus:border-ink focus:outline-none"
                       value={item.line_total ?? 0}
                       onChange={(event) => updateItem(index, "line_total", event.target.value)}
                     />
@@ -93,6 +94,14 @@ function LineItemsTable({ items, editable = false, onChange }) {
             ))
           )}
         </tbody>
+        <tfoot>
+          <tr className="border-t-2 border-slate-200 bg-slate-50 font-semibold text-slate-700">
+            <td className="px-4 py-3" colSpan={3}>
+              Grand Total
+            </td>
+            <td className="px-4 py-3">{grandTotal.toFixed(2)}</td>
+          </tr>
+        </tfoot>
       </table>
     </div>
   );

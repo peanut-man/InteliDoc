@@ -1,10 +1,17 @@
 const logger = require("../utils/logger");
 
-const errorHandler = (err, req, res) => {
+const errorHandler = (err, req, res, next) => {
   const statusCode = err.statusCode || 500;
   const isProduction = process.env.NODE_ENV === "production";
 
-  logger.error(`${req.method} ${req.originalUrl} - ${err.message}`);
+  if (res.headersSent) {
+    return next(err);
+  }
+
+  logger.error(`${req.method} ${req.originalUrl} - ${err.message}`, {
+    statusCode,
+    stack: err.stack
+  });
 
   res.status(statusCode).json({
     success: false,

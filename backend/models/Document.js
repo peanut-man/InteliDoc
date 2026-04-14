@@ -1,5 +1,58 @@
 const mongoose = require("mongoose");
 
+const versionHistoryEntrySchema = new mongoose.Schema(
+  {
+    version: {
+      type: String,
+      default: null
+    },
+    confidence: {
+      type: Number,
+      min: 0,
+      max: 100,
+      default: 0
+    },
+    recorded_at: {
+      type: Date,
+      default: Date.now
+    }
+  },
+  { _id: false }
+);
+
+const extractionHistoryEntrySchema = new mongoose.Schema(
+  {
+    version: {
+      type: String,
+      default: null
+    },
+    confidence: {
+      type: Number,
+      min: 0,
+      max: 100,
+      default: 0
+    },
+    extracted_data: {
+      type: mongoose.Schema.Types.Mixed,
+      default: {}
+    },
+    validation: {
+      type: mongoose.Schema.Types.Mixed,
+      default: {}
+    },
+    processing_time: {
+      type: Number,
+      min: 0,
+      default: 0
+    },
+    recorded_at: {
+      type: Date,
+      default: Date.now
+    }
+  },
+  { _id: false }
+);
+
 const documentSchema = new mongoose.Schema(
   {
     file_path: {
@@ -30,6 +83,18 @@ const documentSchema = new mongoose.Schema(
       type: Number,
       min: 0,
       default: 0
+    },
+    active_prompt_version: {
+      type: String,
+      default: null
+    },
+    version_history: {
+      type: [versionHistoryEntrySchema],
+      default: []
+    },
+    extraction_history: {
+      type: [extractionHistoryEntrySchema],
+      default: []
     },
     created_at: {
       type: Date,

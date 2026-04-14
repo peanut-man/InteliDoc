@@ -71,6 +71,7 @@ const createDocument = async (req, res, next) => {
         document_id: updatedDocuments[0]._id,
         prompt_version: selectedPrompt.version,
         extraction_status: updatedDocuments[0].status,
+        version_history: updatedDocuments[0].version_history || [],
         data: updatedDocuments[0]
       });
       return;
@@ -85,6 +86,10 @@ const createDocument = async (req, res, next) => {
         completed: successfulCount,
         failed: failedCount
       },
+      version_history: updatedDocuments.map((doc) => ({
+        document_id: doc._id,
+        versions: doc.version_history || []
+      })),
       data: updatedDocuments
     });
   } catch (error) {
@@ -118,8 +123,82 @@ const reprocessDocument = async (req, res, next) => {
       success: true,
       prompt_version: selectedPrompt.version,
       extraction_status: result.document.status,
+      version_history: result.document.version_history || [],
       data: result.document,
       ...(result.success ? {} : { extraction_error: result.error })
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+const rollbackDocumentVersion = async (req, res, next) => {
+  try {
+    const { id } = req.params;
+    const { version } = req.body || {};
+
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      throw new ApiError(400, "Invalid document ID");
+    }
+
+    const document = await documentService.getDocumentById(id);
+    if (!document) {
+      throw new ApiError(404, "Document not found");
+    }
+
+    const extractionHistory = Array.isArray(document.extraction_history) ? document.extraction_history : [];
+    if (extractionHistory.length === 0) {
+      throw new ApiError(400, "No previous extraction history available for rollback");
+    }
+
+    const selectedSnapshot = version
+      ? extractionHistory.slice().reverse().find((entry) => entry.version === version)
+      : extractionHistory[extractionHistory.length - 1];
+
+    if (!selectedSnapshot) {
+      throw new ApiError(404, `No rollback snapshot found for version '${version}'`);
+    }
+
+    const rollbackVersion = selectedSnapshot.version || null;
+
+    const updated = await documentService.updateDocumentWithHistory(
+      id,
+      {
+        extracted_data: selectedSnapshot.extracted_data || {},
+        validation: {
+          ...(selectedSnapshot.validation || {}),
+          rollback_at: new Date().toISOString(),
+          rollback_from_version: document.active_prompt_version || null,
+          prompt_version: rollbackVersion
+        },
+        confidence_score: Number(selectedSnapshot.confidence || 0),
+        processing_time: Number(selectedSnapshot.processing_time || 0),
+        active_prompt_version: rollbackVersion,
+        status: "completed"
+      },
+      {
+        versionEntry: {
+          version: rollbackVersion,
+          confidence: Number(selectedSnapshot.confidence || 0),
+          recorded_at: new Date()
+        },
+        extractionEntry: {
+          version: document.active_prompt_version || null,
+          confidence: Number(document.confidence_score || 0),
+          extracted_data: document.extracted_data || {},
+          validation: document.validation || {},
+          processing_time: Number(document.processing_time || 0),
+          recorded_at: new Date()
+        }
+      }
+    );
+
+    res.status(200).json({
+      success: true,
+      rolled_back_to_version: rollbackVersion,
+      active_prompt_version: updated.active_prompt_version,
+      version_history: updated.version_history || [],
+      data: updated
     });
   } catch (error) {
     next(error);
@@ -246,6 +325,7 @@ const deleteDocument = async (req, res, next) => {
 module.exports = {
   createDocument,
   reprocessDocument,
+  rollbackDocumentVersion,
   listDocuments,
   getDocumentById,
   updateDocument,

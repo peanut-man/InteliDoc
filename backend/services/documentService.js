@@ -42,6 +42,31 @@ const updateDocument = async (id, updates) => {
   });
 };
 
+const updateDocumentWithHistory = async (id, updates, history = {}) => {
+  const pushPayload = {};
+
+  if (history.versionEntry) {
+    pushPayload.version_history = history.versionEntry;
+  }
+
+  if (history.extractionEntry) {
+    pushPayload.extraction_history = history.extractionEntry;
+  }
+
+  const query = {
+    ...(updates || {})
+  };
+
+  if (Object.keys(pushPayload).length > 0) {
+    query.$push = pushPayload;
+  }
+
+  return Document.findByIdAndUpdate(id, query, {
+    new: true,
+    runValidators: true
+  });
+};
+
 const deleteDocument = async (id) => {
   return Document.findByIdAndDelete(id);
 };
@@ -52,5 +77,6 @@ module.exports = {
   listDocuments,
   getDocumentById,
   updateDocument,
+  updateDocumentWithHistory,
   deleteDocument
 };

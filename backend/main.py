@@ -1,10 +1,11 @@
 import logging
-from typing import Any, Dict
+from typing import Any, Dict, Optional
 
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, Field
 
 from services.extractor import ExtractorError, extract_invoice_data
+from services.normalizer import DEFAULT_INVOICE, normalize_invoice
 
 
 logging.basicConfig(
@@ -26,6 +27,7 @@ class ExtractResponse(BaseModel):
     total_amount: float
     tax_amount: float
     line_items: list[dict[str, Any]]
+    extraction_source: Optional[str] = None
 
 
 app = FastAPI(title="Invoice Extraction Service", version="1.0.0")
@@ -40,9 +42,9 @@ def health() -> Dict[str, str]:
 def extract_invoice(payload: ExtractRequest) -> Dict[str, Any]:
     try:
         result = extract_invoice_data(payload.file_path)
-        return result
+        return normalize_invoice(result)
     except ExtractorError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except Exception as exc:
         logger.exception("Unexpected extraction failure")
-        raise HTTPException(status_code=500, detail="Internal server error") from exc
+        return normalize_invoice(dict(DEFAULT_INVOICE))

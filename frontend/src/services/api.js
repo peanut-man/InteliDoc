@@ -9,6 +9,11 @@ export const fetchDocuments = async () => {
   return data;
 };
 
+export const fetchMetrics = async () => {
+  const { data } = await api.get("/metrics");
+  return data;
+};
+
 export const fetchDocumentById = async (id) => {
   const { data } = await api.get(`/documents/${id}`);
   return data;

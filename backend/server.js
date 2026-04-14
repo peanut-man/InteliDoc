@@ -41,5 +41,17 @@ const gracefulShutdown = async (signal) => {
 
 process.on("SIGINT", () => gracefulShutdown("SIGINT"));
 process.on("SIGTERM", () => gracefulShutdown("SIGTERM"));
+process.on("unhandledRejection", (reason) => {
+  logger.error("Unhandled promise rejection", {
+    reason: reason instanceof Error ? reason.message : String(reason)
+  });
+});
+
+process.on("uncaughtException", (error) => {
+  logger.error("Uncaught exception", {
+    message: error.message,
+    stack: error.stack
+  });
+});
 
 startServer();

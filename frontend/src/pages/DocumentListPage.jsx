@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 
+import ConfidenceBar from "../components/ConfidenceBar.jsx";
 import StatusBadge from "../components/StatusBadge.jsx";
 import { fetchDocuments } from "../services/api.js";
 
@@ -57,7 +58,11 @@ function DocumentListPage() {
                 <td className="px-4 py-3">
                   <StatusBadge status={document.status} />
                 </td>
-                <td className="px-4 py-3 font-semibold text-slate-700">{document.confidence_score ?? 0}</td>
+                <td className="px-4 py-3">
+                  <div className="min-w-40">
+                    <ConfidenceBar score={document.confidence_score ?? 0} compact />
+                  </div>
+                </td>
                 <td className="px-4 py-3 text-slate-500">{document.created_at ? new Date(document.created_at).toLocaleString() : "-"}</td>
                 <td className="px-4 py-3">
                   <Link className="rounded-lg bg-ink px-3 py-2 text-xs font-bold text-white" to={`/documents/${document._id}`}>
