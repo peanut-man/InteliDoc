@@ -51,7 +51,14 @@ def _row_cells(row: list[Any]) -> list[str]:
 
 
 def _looks_numeric(text: str) -> bool:
-    return bool(re.search(r"\d", text)) and bool(re.search(r"[0-9.,]", text))
+    cleaned = re.sub(r"[\s\d.,$%\u20b9\u20ac\u00a3\u00a5+\-]", "", text)
+    has_digit = bool(re.search(r"\d", text))
+    is_date = bool(re.search(r"\d{1,4}[-/]\d{1,4}[-/]\d{1,4}", text))
+    
+    if not has_digit or is_date:
+        return False
+        
+    return len(cleaned) == 0 or (len(cleaned) / len(text) < 0.25)
 
 
 def _find_alias_index(header: list[str], aliases: list[str]) -> int | None:
@@ -194,7 +201,7 @@ def extract_line_items(tables: list[list[list[Any]]], text: str) -> list[dict[st
             if not line or any(skip in line.lower() for skip in SKIP_LINES):
                 continue
 
-            match = re.match(r"^(.+?)\s+([0-9.,]+)\s+([0-9.,]+)(?:\s+([0-9.,]+))?$", line)
+            match = re.match(r"^(.+?)\s+([0-9.,$%\u20b9\u20ac\u00a3\u00a5\-]+)\s+([0-9.,$%\u20b9\u20ac\u00a3\u00a5\-]+)(?:\s+([0-9.,$%\u20b9\u20ac\u00a3\u00a5\-]+))?$", line)
             if not match:
                 continue
 
@@ -255,7 +262,14 @@ def parse_invoice_rules(text: str, tables: list[list[list[Any]]]) -> dict[str, A
 
     vendor_name = _extract_by_alias(clean_text, FIELD_ALIASES["vendor_name"], r"[^\n]{2,120}")
     if not vendor_name and lines:
-        vendor_name = lines[0]
+        skip_headers = {"invoice", "tax invoice", "bill", "statement", "receipt", "proforma", "purchase order", "po"}
+        for line in lines[:3]:
+            cleaned_line = line.strip().lower()
+            if not any(header in cleaned_line for header in skip_headers) and len(line) > 2:
+                vendor_name = line
+                break
+        if not vendor_name:
+            vendor_name = lines[0]
 
     invoice_number = _extract_by_alias(clean_text, FIELD_ALIASES["invoice_number"], r"[A-Za-z0-9\-/#]{2,80}")
     invoice_date = _extract_by_alias(

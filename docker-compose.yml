@@ -1,0 +1,68 @@
+version: '3.8'
+
+services:
+  mongodb:
+    image: mongo:6.0
+    container_name: intelidoc-db
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongodb_data:/data/db
+    networks:
+      - intelidoc-network
+
+  ai-service:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile.ai
+    container_name: intelidoc-ai
+    ports:
+      - "8000:8000"
+    environment:
+      - GROQ_API_KEY=${GROQ_API_KEY}
+      - GROQ_MODEL=${GROQ_MODEL:-llama-3.3-70b-versatile}
+    networks:
+      - intelidoc-network
+    depends_on:
+      - mongodb
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: intelidoc-backend
+    ports:
+      - "5000:5000"
+    environment:
+      - PORT=5000
+      - NODE_ENV=production
+      - MONGODB_URI=mongodb://mongodb:27017/intelidoc
+      - AI_EXTRACTOR_URL=http://ai-service:8000/extract
+      - JWT_SECRET=${JWT_SECRET:-intelidoc_secret_key_change_me_in_prod}
+      - JWT_EXPIRES_IN=${JWT_EXPIRES_IN:-24h}
+      - MAX_JSON_PAYLOAD_LIMIT=${MAX_JSON_PAYLOAD_LIMIT:-10mb}
+      - MONGODB_MAX_POOL_SIZE=${MONGODB_MAX_POOL_SIZE:-10}
+    networks:
+      - intelidoc-network
+    depends_on:
+      - mongodb
+      - ai-service
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: intelidoc-frontend
+    ports:
+      - "80:80"
+    networks:
+      - intelidoc-network
+    depends_on:
+      - backend
+
+volumes:
+  mongodb_data:
+
+networks:
+  intelidoc-network:
+    driver: bridge

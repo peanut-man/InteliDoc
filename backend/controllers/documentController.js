@@ -4,6 +4,8 @@ const path = require("path");
 const documentService = require("../services/documentService");
 const promptService = require("../services/promptService");
 const aiService = require("../services/aiService");
+const fileService = require("../services/fileService");
+const queueService = require("../services/queueService");
 const ApiError = require("../utils/ApiError");
 
 const MANUAL_OVERRIDE_FIELDS = [
@@ -51,46 +53,48 @@ const createDocument = async (req, res, next) => {
       throw new ApiError(400, "No PDF files were uploaded");
     }
 
-    const documentsPayload = uploadedFiles.map((file) => ({
-      file_path: path.join("storage", file.filename),
-      status: "processing"
-    }));
+    const documentsPayload = [];
+    for (const file of uploadedFiles) {
+      const fileId = await fileService.uploadToGridFS(file.buffer, file.originalname);
+      documentsPayload.push({
+        file_path: fileId.toString(),
+        status: "processing"
+      });
+    }
 
     const createdDocuments = await documentService.createManyDocuments(documentsPayload);
-    const processedResults = await Promise.all(
-      createdDocuments.map((document) => aiService.processDocumentExtraction(document, selectedPrompt))
-    );
+    
+    // Add each document to the background extraction queue
+    createdDocuments.forEach((doc) => {
+      queueService.add(doc, selectedPrompt);
+    });
 
-    const successfulCount = processedResults.filter((result) => result.success).length;
-    const failedCount = processedResults.length - successfulCount;
-    const updatedDocuments = processedResults.map((result) => result.document);
-
-    if (updatedDocuments.length === 1) {
+    if (createdDocuments.length === 1) {
       res.status(201).json({
         success: true,
-        document_id: updatedDocuments[0]._id,
+        document_id: createdDocuments[0]._id,
         prompt_version: selectedPrompt.version,
-        extraction_status: updatedDocuments[0].status,
-        version_history: updatedDocuments[0].version_history || [],
-        data: updatedDocuments[0]
+        extraction_status: createdDocuments[0].status,
+        version_history: createdDocuments[0].version_history || [],
+        data: createdDocuments[0]
       });
       return;
     }
 
     res.status(201).json({
       success: true,
-      document_ids: updatedDocuments.map((doc) => doc._id),
+      document_ids: createdDocuments.map((doc) => doc._id),
       prompt_version: selectedPrompt.version,
       processed: {
-        total: processedResults.length,
-        completed: successfulCount,
-        failed: failedCount
+        total: createdDocuments.length,
+        completed: 0,
+        failed: 0
       },
-      version_history: updatedDocuments.map((doc) => ({
+      version_history: createdDocuments.map((doc) => ({
         document_id: doc._id,
         versions: doc.version_history || []
       })),
-      data: updatedDocuments
+      data: createdDocuments
     });
   } catch (error) {
     next(error);
@@ -117,15 +121,14 @@ const reprocessDocument = async (req, res, next) => {
       status: "processing"
     });
 
-    const result = await aiService.processDocumentExtraction(processingDocument, selectedPrompt);
+    queueService.add(processingDocument, selectedPrompt);
 
     res.status(200).json({
       success: true,
       prompt_version: selectedPrompt.version,
-      extraction_status: result.document.status,
-      version_history: result.document.version_history || [],
-      data: result.document,
-      ...(result.success ? {} : { extraction_error: result.error })
+      extraction_status: "processing",
+      version_history: processingDocument.version_history || [],
+      data: processingDocument
     });
   } catch (error) {
     next(error);
@@ -311,6 +314,19 @@ const deleteDocument = async (req, res, next) => {
 
     if (!deleted) {
       throw new ApiError(404, "Document not found");
+    }
+
+    if (mongoose.Types.ObjectId.isValid(deleted.file_path)) {
+      await fileService.deleteDocumentFromGridFS(deleted.file_path);
+    } else {
+      const fs = require("fs");
+      const localPath = path.resolve(deleted.file_path);
+      fs.unlink(localPath, (err) => {
+        if (err && err.code !== "ENOENT") {
+          const logger = require("../utils/logger");
+          logger.error("Failed to delete local file", { localPath, error: err.message });
+        }
+      });
     }
 
     res.status(200).json({

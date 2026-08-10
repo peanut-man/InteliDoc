@@ -17,16 +17,17 @@ logger = logging.getLogger("invoice-extractor-api")
 
 class ExtractRequest(BaseModel):
     file_path: str = Field(..., description="Absolute or relative PDF file path")
+    prompt_text: Optional[str] = Field(None, description="Custom prompt template text")
 
 
 class ExtractResponse(BaseModel):
-    vendor_name: str
-    invoice_number: str
-    invoice_date: str
-    currency: str
-    total_amount: float
-    tax_amount: float
-    line_items: list[dict[str, Any]]
+    vendor_name: Optional[str] = None
+    invoice_number: Optional[str] = None
+    invoice_date: Optional[str] = None
+    currency: Optional[str] = None
+    total_amount: Optional[float] = None
+    tax_amount: Optional[float] = None
+    line_items: list[dict[str, Any]] = []
     extraction_source: Optional[str] = None
 
 
@@ -41,7 +42,7 @@ def health() -> Dict[str, str]:
 @app.post("/extract", response_model=ExtractResponse)
 def extract_invoice(payload: ExtractRequest) -> Dict[str, Any]:
     try:
-        result = extract_invoice_data(payload.file_path)
+        result = extract_invoice_data(payload.file_path, prompt_template=payload.prompt_text)
         return normalize_invoice(result)
     except ExtractorError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc

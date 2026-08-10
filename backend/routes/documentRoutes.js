@@ -4,8 +4,11 @@ const documentController = require("../controllers/documentController");
 const metricsController = require("../controllers/metricsController");
 const promptController = require("../controllers/promptController");
 const { uploadSinglePdf, uploadMultiplePdfs } = require("../services/fileService");
+const { protect, restrictTo } = require("../middleware/auth");
 
 const router = express.Router();
+
+router.use(protect);
 
 router.post("/documents", uploadSinglePdf, documentController.createDocument);
 router.post("/documents/multiple", uploadMultiplePdfs, documentController.createDocument);
@@ -18,7 +21,7 @@ router.patch("/documents/:id", documentController.updateDocument);
 router.delete("/documents/:id", documentController.deleteDocument);
 
 router.get("/prompts", promptController.listPrompts);
-router.post("/prompts", promptController.createPrompt);
+router.post("/prompts", restrictTo("admin"), promptController.createPrompt);
 router.get("/metrics", metricsController.getMetrics);
 
 module.exports = router;

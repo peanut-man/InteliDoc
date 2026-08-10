@@ -14,8 +14,17 @@ const startServer = async () => {
   }
 
   try {
-    await mongoose.connect(MONGODB_URI);
+    const connectionOptions = {
+      maxPoolSize: Number(process.env.MONGODB_MAX_POOL_SIZE || 10),
+      serverSelectionTimeoutMS: 5000,
+      socketTimeoutMS: 45000
+    };
+
+    await mongoose.connect(MONGODB_URI, connectionOptions);
     logger.info("MongoDB connected successfully");
+
+    const queueService = require("./services/queueService");
+    await queueService.recoverStuckJobs();
 
     app.listen(PORT, () => {
       logger.info(`Server running on port ${PORT}`);

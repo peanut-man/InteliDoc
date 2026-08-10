@@ -4,7 +4,6 @@ const REQUIRED_TOP_LEVEL_FIELDS = [
   "invoice_date",
   "currency",
   "total_amount",
-  "tax_amount",
   "line_items"
 ];
 

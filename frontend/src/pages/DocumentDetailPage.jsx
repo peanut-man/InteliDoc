@@ -45,6 +45,38 @@ function DocumentDetailPage() {
     loadDocument();
   }, [loadDocument]);
 
+  useEffect(() => {
+    if (document?.status !== "processing") {
+      return;
+    }
+
+    const interval = setInterval(async () => {
+      try {
+        const response = await fetchDocumentById(id);
+        const payload = response.data;
+        if (payload?.status !== "processing") {
+          clearInterval(interval);
+          setDocument(payload);
+          setForm({
+            vendor_name: payload?.extracted_data?.vendor_name || "",
+            invoice_number: payload?.extracted_data?.invoice_number || "",
+            invoice_date: payload?.extracted_data?.invoice_date || "",
+            currency: payload?.extracted_data?.currency || "",
+            total_amount: payload?.extracted_data?.total_amount ?? 0,
+            tax_amount: payload?.extracted_data?.tax_amount ?? 0
+          });
+          setLineItems(payload?.extracted_data?.line_items || []);
+        } else {
+          setDocument(payload);
+        }
+      } catch (err) {
+        console.error("Polling error:", err);
+      }
+    }, 2000);
+
+    return () => clearInterval(interval);
+  }, [document?.status, id]);
+
   const extractedData = useMemo(
     () => ({
       ...form,

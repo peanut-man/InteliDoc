@@ -1,5 +1,6 @@
 const path = require("path");
 const axios = require("axios");
+const mongoose = require("mongoose");
 
 const documentService = require("./documentService");
 const { validateExtractedInvoiceData } = require("./validationService");
@@ -143,8 +144,28 @@ const processDocumentExtraction = async (document, prompt) => {
   try {
     let extractedData;
     let usedAiFallback = false;
+    let tempPath = null;
     try {
-      extractedData = await callExtractionApi(document.file_path, prompt);
+      if (mongoose.Types.ObjectId.isValid(document.file_path)) {
+        const fs = require("fs");
+        const os = require("os");
+        const bucket = new mongoose.mongo.GridFSBucket(mongoose.connection.db, {
+          bucketName: "invoices"
+        });
+        tempPath = path.join(os.tmpdir(), `intelidoc-${Date.now()}-${document._id}.pdf`);
+        const writeStream = fs.createWriteStream(tempPath);
+        
+        await new Promise((resolve, reject) => {
+          bucket.openDownloadStream(new mongoose.Types.ObjectId(document.file_path))
+            .pipe(writeStream)
+            .on("error", reject)
+            .on("finish", resolve);
+        });
+        
+        extractedData = await callExtractionApi(tempPath, prompt);
+      } else {
+        extractedData = await callExtractionApi(document.file_path, prompt);
+      }
     } catch (aiError) {
       usedAiFallback = true;
       logger.error("AI service unavailable after retries. Using graceful fallback.", {
@@ -158,6 +179,15 @@ const processDocumentExtraction = async (document, prompt) => {
       extractedData = hasExtractedData(document.extracted_data)
         ? { ...document.extracted_data, extraction_source: "fallback" }
         : buildEmptyFallbackExtraction(document.file_path);
+    } finally {
+      if (tempPath) {
+        const fs = require("fs");
+        fs.unlink(tempPath, (err) => {
+          if (err && err.code !== "ENOENT") {
+            logger.error("Failed to delete temp file", { tempPath, error: err.message });
+          }
+        });
+      }
     }
 
     const aiValidationResult = validateExtractedInvoiceData(extractedData);

@@ -125,32 +125,32 @@ def _extract_json_from_text(content: str) -> dict[str, Any]:
             pass
 
     raise LLMExtractionError("LLM returned non-JSON output")
-
-
 class LLMExtractor:
     def __init__(self) -> None:
-        self.api_key = os.getenv("OPENAI_API_KEY", "").strip()
-        self.model = os.getenv("OPENAI_MODEL", "gpt-4o-mini")
+        self.api_key = os.getenv("GROQ_API_KEY", "").strip()
+        self.model = os.getenv("GROQ_MODEL", "llama-3.3-70b-versatile")
 
     def is_enabled(self) -> bool:
         return bool(self.api_key)
 
     def extract(self, text: str, tables: list[list[list[str]]], prompt_template: str | None = None) -> dict[str, Any]:
         if not self.is_enabled():
-            raise LLMExtractionError("OPENAI_API_KEY not configured")
+            raise LLMExtractionError("GROQ_API_KEY not configured")
 
         try:
-            from openai import OpenAI
+            from groq import Groq
         except ImportError as exc:
-            raise LLMExtractionError("openai package missing") from exc
+            raise LLMExtractionError("groq package missing") from exc
 
         table_block = _format_tables(tables)
         table_section = f"\n\nTables:\n{table_block}" if table_block else ""
         template = prompt_template or DEFAULT_PROMPT_TEMPLATE
+        if "{text}" not in template:
+            template = template + "\n\nInvoice text:\n{text}{table_section}"
         prompt = template.replace("{text}", text).replace("{table_section}", table_section)
 
         try:
-            client = OpenAI(api_key=self.api_key)
+            client = Groq(api_key=self.api_key)
             response = client.chat.completions.create(
                 model=self.model,
                 temperature=0,
@@ -161,7 +161,7 @@ class LLMExtractor:
                 ],
             )
         except Exception as exc:
-            raise LLMExtractionError(f"OpenAI call failed: {exc}") from exc
+            raise LLMExtractionError(f"Groq call failed: {exc}") from exc
 
         content = response.choices[0].message.content if response.choices else ""
         return _extract_json_from_text(content or "")

@@ -108,5 +108,6 @@ const documentSchema = new mongoose.Schema(
 );
 
 documentSchema.index({ status: 1, created_at: -1 });
+documentSchema.index({ created_at: -1 });
 
 module.exports = mongoose.model("Document", documentSchema);
